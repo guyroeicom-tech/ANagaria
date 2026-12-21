@@ -47,7 +47,7 @@ supabase db push --remote --dry-run    # then again without --dry-run
 ```
 
 The migration creates the backend's limited role, `nagaria_app`, without a login. Enable it once with
-`ALTER ROLE nagaria_app LOGIN PASSWORD '...'`, and connect through the session pooler as `nagaria_app.PROJECT_REF`.
+`ALTER ROLE nagaria_app LOGIN PASSWORD '...'`, and connect through the session pooler as `nagaria_app.PROJECT_REF`, with `?sslmode=require`.
 
 Put `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SECRET_KEY`, `ADMIN_EMAIL` and a random initial
 `ADMIN_PASSWORD` in `backend/.env` (git-ignored) and start with `uvicorn app.main:app --env-file .env`. The carpenter
