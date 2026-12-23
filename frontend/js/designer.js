@@ -10,7 +10,7 @@ const $ = (sel) => document.querySelector(sel);
 const orderMode = auth.user?.role === "admin" && params.get("order") ? Number(params.get("order")) : null;
 
 let S = { view: null, options: null, step: Number(params.get("step")) || 1, visited: new Set([1]), selected: null,
-          mode: "wood", doorsOpen: true, order: null, materials: {} };
+          mode: "wood", doorsOpen: true, clothes: true, order: null, materials: {} };
 const set = (patch) => { S = { ...S, ...patch }; render(); };
 
 let viewer, chat, queue = Promise.resolve();
@@ -60,6 +60,7 @@ async function start() {
     selected: () => S.selected, suggestions,
   });
   render();
+  if (!orderMode) arrangeClothes("אני מסדרת בארון בגדים לדוגמה, כדי שתראו את הגודל. אפשר להסתיר אותם בכפתור \"בגדים לדוגמה\".");
 }
 
 // ---------- rendering ----------
@@ -123,7 +124,8 @@ function render() {
       ${iss.fix && !locked ? `<button class="btn primary sm" data-fix="${i}">${esc(iss.fix.label)}</button>` : ""}</div>`).join("");
   document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
   $("#doors-btn").textContent = S.doorsOpen ? "סגירת דלתות" : "פתיחת דלתות";
-  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen,
+  $("#clothes-btn").setAttribute("aria-pressed", String(S.clothes));
+  viewer.update(view.data, S.options.constraints, { selected: S.selected, mode: S.mode, doorsOpen: S.doorsOpen, clothes: S.clothes,
     badCells: view.issues.filter((i) => i.cell != null).map((i) => [i.wall, i.cell]) });
   describe(view);
   announcePrice(quote);
@@ -234,6 +236,19 @@ document.addEventListener("change", (e) => {
 });
 
 $("#doors-btn").addEventListener("click", () => { S = { ...S, doorsOpen: !S.doorsOpen }; viewer.setDoors(S.doorsOpen); render(); });
+$("#clothes-btn").addEventListener("click", () => {
+  S = { ...S, clothes: !S.clothes };
+  viewer.setClothes(S.clothes);
+  render();
+  if (S.clothes) arrangeClothes("מחזירה את הבגדים לארון.");
+});
+
+// Noa puts sample clothes in the wardrobe, for scale. Doors open first so the customer can watch.
+function arrangeClothes(text) {
+  if (!S.doorsOpen) { S = { ...S, doorsOpen: true }; viewer.setDoors(true); render(); }
+  viewer.arrangeClothes();
+  chat.say(text);
+}
 $("#fit-btn").addEventListener("click", () => viewer.fit());
 
 // Keyboard alternative to dragging the 3D view (WCAG 2.5.7). Only when the stage itself has focus.

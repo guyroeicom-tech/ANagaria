@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
-import { cellWidth, doorCount, hasRail } from "./geometry.js";
+import { cellWidth, clothesLayout, doorCount, hasRail } from "./geometry.js";
 
 const M = (mm) => mm / 1000;
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
@@ -39,6 +39,7 @@ export class Viewer {
     this.onCellClick = onCellClick;
     this.materials = {};
     this.mode = "wood";
+    this.showClothes = true;
     this.doorT = 1;
     this.doorTarget = 1;
     this.structureKey = null;
@@ -78,6 +79,7 @@ export class Viewer {
     this.selMat = new THREE.LineBasicMaterial({ color: css("--gr") });
     this.selFill = new THREE.MeshBasicMaterial({ color: css("--gr"), transparent: true, opacity: 0.22, depthWrite: false });
     this.badLine = new THREE.LineBasicMaterial({ color: css("--bad") });
+    this.fabrics = [0x5b7fa6, 0xe8e2d6, 0x8c4a3c, 0x6f8f72, 0x3b3f47, 0xc9a66b].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 1 }));
 
     this._bindPointer();
     new ResizeObserver(() => this._resize()).observe(container);
@@ -93,9 +95,11 @@ export class Viewer {
     }));
   }
 
-  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true } = {}) {
+  update(data, c, { selected = null, badCells = [], mode = this.mode, doorsOpen = true, clothes = this.showClothes } = {}) {
     this.data = data;
     this.mode = mode;
+    this.showClothes = clothes;
+    if (this.arrange) this._arrangeStep(Infinity);  // the old items are about to go; new ones are built in place
     this.doorTarget = doorsOpen ? 1 : 0;
     this._dispose();
     this.doors = [];
@@ -123,6 +127,12 @@ export class Viewer {
   }
 
   setMode(mode) { this.mode = mode; this._applyMode(); }
+
+  setClothes(on) {
+    if (this.arrange) this._arrangeStep(Infinity);
+    this.showClothes = on;
+    this._applyMode();
+  }
 
   fit() {
     const box = new THREE.Box3().setFromObject(this.root);
@@ -174,9 +184,12 @@ export class Viewer {
         y += dh;
       }
       const shelfTop = hasRail(cell) ? top - M(c.hang_height) : top;
+      const gap = (shelfTop - y) / (cell.shelves + 1);
+      const fit = clothesLayout((iw * 1000), hasRail(cell) ? c.hang_height : 0, (gap - p) * 1000);
       for (let s = 1; s <= cell.shelves; s++) {
         const sy = y + ((shelfTop - y) * s) / (cell.shelves + 1);
         this._box(iw, p, D - 0.04, mat.body, cx, sy, D / 2, g);
+        this._towels(g, fit, x0, iw, sy + p / 2, D, ci + s);
       }
       if (hasRail(cell)) {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, iw, 16), this.metal);
@@ -184,6 +197,7 @@ export class Viewer {
         rail.position.set(cx, top - 0.08, D / 2);
         rail.userData.solid = true;
         g.add(rail);
+        this._shirts(g, fit, x0, iw, top - 0.08, D, ci);
       }
       const bad = badCells.some((b) => b[0] === wi && b[1] === ci);
       const isSel = selected && selected.wall === wi && selected.cell === ci;
@@ -199,6 +213,67 @@ export class Viewer {
     });
     this._doors(data, wall, wi, c, mat, g, W, H, D, p);
     return g;
+  }
+
+  // Sample clothes, for scale only. Low-poly, not solid: not clickable, hidden in the line view and by the toggle.
+  _clothesGroup(parent) {
+    const g = new THREE.Group();
+    g.userData.clothes = true;
+    parent.add(g);
+    return g;
+  }
+
+  _item(parent, x) {
+    const item = new THREE.Group();
+    item.position.x = x;
+    parent.add(item);
+    return item;
+  }
+
+  /** Noa "puts the clothes away": every shirt and towel stack slides in from the front, one after another (about 2.5 s).
+   *  Returns false when there is nothing to animate (clothes hidden, line view or reduced motion). */
+  arrangeClothes() {
+    if (REDUCED() || !this.showClothes || this.mode === "lines") return false;
+    const items = [];
+    this.root.traverse((o) => { if (o.userData.clothes) items.push(...o.children); });
+    if (!items.length) return false;
+    this.arrange = { t: 0, items };
+    this._arrangeStep(0);
+    return true;
+  }
+
+  _arrangeStep(t) {
+    const { items } = this.arrange, each = 0.45, gap = items.length > 1 ? 2 / (items.length - 1) : 0;
+    items.forEach((item, i) => {
+      const k = THREE.MathUtils.clamp((t - i * gap) / each, 0, 1);
+      item.visible = k > 0;
+      item.position.z = (1 - ease(k)) * 0.7;
+    });
+    if (t >= 2 + each) this.arrange = null;
+  }
+
+  _shirts(parent, fit, x0, iw, railY, D, seed) {
+    if (!fit.shirts) return;
+    const g = this._clothesGroup(parent), L = M(fit.shirtLength), w = Math.min(0.36, D - 0.2), step = iw / fit.shirts;
+    for (let i = 0; i < fit.shirts; i++) {
+      const item = this._item(g, x0 + step * (i + 0.5)), cloth = this.fabrics[(seed * 3 + i) % this.fabrics.length];
+      this._box(0.006, 0.012, w * 0.92, this.black, 0, railY - 0.03, D / 2, item, false);  // hanger
+      this._box(0.026, L, w, cloth, 0, railY - 0.05 - L / 2, D / 2, item, false);
+      this._box(0.024, L * 0.55, 0.07, cloth, 0, railY - 0.05 - L * 0.3, D / 2 + w / 2 + 0.03, item, false);  // sleeves
+      this._box(0.024, L * 0.55, 0.07, cloth, 0, railY - 0.05 - L * 0.3, D / 2 - w / 2 - 0.03, item, false);
+    }
+  }
+
+  _towels(parent, fit, x0, iw, shelfY, D, seed) {
+    if (!fit.stacks || !fit.towels) return;
+    const g = this._clothesGroup(parent), tw = 0.3, step = iw / fit.stacks, d = Math.min(0.26, D - 0.1);
+    for (let s = 0; s < fit.stacks; s++) {
+      const item = this._item(g, x0 + step * (s + 0.5));
+      for (let t = 0; t < fit.towels; t++) {
+        const cloth = this.fabrics[(seed + s + t) % this.fabrics.length];
+        this._box(tw - 0.01 * (t % 2), 0.048, d, cloth, 0, shelfY + 0.025 + t * 0.05, D / 2, item, false);
+      }
+    }
   }
 
   _doors(data, wall, wi, c, mat, g, W, H, D, p) {
@@ -275,6 +350,7 @@ export class Viewer {
     this.scene.background = new THREE.Color(css(lines ? "--bg" : "--stage"));
     this.grid.visible = lines;
     this.root.traverse((o) => {
+      if (o.userData.clothes) o.visible = this.showClothes && !lines;
       if (o.userData.edges) o.visible = lines;
       if (!o.isMesh || !o.userData.solid) return;
       o.material.visible = !lines || o.material === this.hitMat;
@@ -339,6 +415,7 @@ export class Viewer {
         this.doorT = this.doorTarget > this.doorT ? Math.min(1, this.doorT + step) : Math.max(0, this.doorT - step);
         this._animateDoors(false);
       }
+      if (this.arrange) this._arrangeStep(this.arrange.t += dt);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this.labels.render(this.scene, this.camera);

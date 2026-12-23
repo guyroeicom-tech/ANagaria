@@ -126,5 +126,7 @@ export function createChat(root, hooks) {
   function stopVoice() { if (recog && listening) recog.stop(); }
 
   render();
-  return { refresh: renderSuggest };
+  // A message from Noa that the page itself starts (no AI call), e.g. while she puts the sample clothes away.
+  const say = (text) => { history.push({ who: "noa", text }); render(); };
+  return { refresh: renderSuggest, say };
 }
