@@ -8,14 +8,15 @@ export function doorCount(wall, doors, c) {
   return 0;
 }
 
-// Sample clothes for scale (not part of the order). Sizes in mm; all counts are whole and never negative.
+// Sample clothes for scale (not part of the order). Half full, so the wood still shows (spec answer 3.4).
+// Sizes in mm; all counts are whole and never negative.
 // hangSpace: room under the rail top; clearGap: free height above one shelf.
 export function clothesLayout(innerWidth, hangSpace, clearGap) {
   const shirtLength = Math.min(700, hangSpace - 160);  // rail drop + hanger above the shirt
   return {
-    shirts: shirtLength > 200 ? Math.max(0, Math.floor((innerWidth - 40) / 90)) : 0,
+    shirts: shirtLength > 200 ? Math.max(0, Math.floor((innerWidth - 40) / 180)) : 0,
     shirtLength,
-    stacks: Math.max(0, Math.floor(innerWidth / 340)),
-    towels: Math.max(0, Math.min(3, Math.floor((clearGap - 30) / 50))),
+    stacks: innerWidth >= 340 ? Math.max(1, Math.floor(innerWidth / 680)) : 0,
+    towels: Math.max(0, Math.min(2, Math.floor((clearGap - 30) / 50))),
   };
 }

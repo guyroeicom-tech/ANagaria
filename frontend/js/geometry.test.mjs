@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { clothesLayout } from "./geometry.js";
 
-test("a standard cell gets shirts and towel stacks", () => {
+test("a standard cell is half full: some shirts, one towel stack", () => {
   const l = clothesLayout(800, 1000, 400);
-  assert.equal(l.shirts, 8);
+  assert.equal(l.shirts, 4);
   assert.equal(l.shirtLength, 700);
-  assert.equal(l.stacks, 2);
-  assert.equal(l.towels, 3);
+  assert.equal(l.stacks, 1);
+  assert.equal(l.towels, 2);
+  assert.equal(clothesLayout(1400, 1000, 400).stacks, 2);
 });
 
 test("shirts never reach below the hanging space", () => {
